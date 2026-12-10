@@ -1,0 +1,76 @@
+name: Check published Sheffield address data
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/check-sheffield-address.yml
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download published S postcode shard
+        run: |
+          curl --fail --location --retry 3 \
+            "https://github.com/danshish/routepal-address-data/releases/download/routepal-regional-address-shards/s.sqlite" \
+            --output s.sqlite
+          test -s s.sqlite
+
+      - name: Verify Brandreth Road sample
+        run: |
+          python3 - <<'PY'
+          import json
+          import sqlite3
+
+          db = sqlite3.connect("s.sqlite")
+          db.row_factory = sqlite3.Row
+          columns = {row["name"] for row in db.execute("PRAGMA table_info(addresses)")}
+          expected = {"property_name", "house_number", "street", "locality", "postcode", "latitude", "longitude"}
+          missing = sorted(expected - columns)
+          if missing:
+              raise SystemExit("S shard schema is missing required columns: " + ", ".join(missing))
+
+          postcode = "S63JU"
+          exact = db.execute("""
+              SELECT property_name, house_number, street, locality, postcode, latitude, longitude
+              FROM addresses
+              WHERE REPLACE(UPPER(postcode), ' ', '') = ?
+                AND UPPER(TRIM(house_number)) = '10'
+                AND UPPER(street) LIKE '%BRANDRETH%'
+              ORDER BY street
+          """, (postcode,)).fetchall()
+
+          candidates = exact or db.execute("""
+              SELECT property_name, house_number, street, locality, postcode, latitude, longitude
+              FROM addresses
+              WHERE REPLACE(UPPER(postcode), ' ', '') = ?
+                AND UPPER(TRIM(house_number)) = '10'
+              ORDER BY street
+              LIMIT 20
+          """, (postcode,)).fetchall()
+
+          output = []
+          for row in candidates:
+              item = dict(row)
+              try:
+                  lat, lon = float(item["latitude"]), float(item["longitude"])
+                  item["valid_uk_coordinates"] = 49 <= lat <= 61.5 and -11 <= lon <= 3.5
+              except (TypeError, ValueError):
+                  item["valid_uk_coordinates"] = False
+              output.append(item)
+
+          print(json.dumps({
+              "total_address_rows": db.execute("SELECT COUNT(*) FROM addresses").fetchone()[0],
+              "exact_brandreth_matches": len(exact),
+              "postcode_house_number_candidates": len(candidates),
+              "records": output
+          }, indent=2))
+
+          if not exact:
+              raise SystemExit("The S shard does not contain house 10 on Brandreth Road at postcode S6 3JU.")
+          if not any(row["valid_uk_coordinates"] for row in output):
+              raise SystemExit("The Brandreth Road record exists, but has no usable UK coordinates.")
+          PY
