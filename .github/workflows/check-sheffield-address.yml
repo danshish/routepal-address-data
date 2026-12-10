@@ -30,7 +30,8 @@ jobs:
           query = "10 Brandreth Road, Sheffield, S6 3JU"
           url = base + "/search?" + urllib.parse.urlencode({"q": query})
           try:
-              with urllib.request.urlopen(url, timeout=30) as response:
+              request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "RoutePal-Android/1.0 (address search)"})
+              with urllib.request.urlopen(request, timeout=30) as response:
                   data = json.load(response)
               print(json.dumps({"search_success": data.get("success"), "search_results": data.get("results", [])}, indent=2))
               for candidate in data.get("results", []):
