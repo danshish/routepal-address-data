@@ -29,20 +29,23 @@ jobs:
           base = "https://jett-address-api.mrmagixtoyou.workers.dev"
           query = "10 Brandreth Road, Sheffield, S6 3JU"
           url = base + "/search?" + urllib.parse.urlencode({"q": query})
-          with urllib.request.urlopen(url, timeout=30) as response:
-              data = json.load(response)
-          print(json.dumps({"search_success": data.get("success"), "search_results": data.get("results", [])}, indent=2))
-          for candidate in data.get("results", []):
-              udprn = candidate.get("udprn")
-              if not udprn:
-                  continue
-              resolve_url = base + "/resolve?" + urllib.parse.urlencode({"udprn": str(udprn)})
-              try:
-                  with urllib.request.urlopen(resolve_url, timeout=30) as response:
-                      resolved = json.load(response)
-                  print(json.dumps({"candidate": candidate, "resolved": resolved.get("results", [])[:1]}, indent=2))
-              except Exception as error:
-                  print(json.dumps({"candidate": candidate, "resolve_error": str(error)}))
+          try:
+              with urllib.request.urlopen(url, timeout=30) as response:
+                  data = json.load(response)
+              print(json.dumps({"search_success": data.get("success"), "search_results": data.get("results", [])}, indent=2))
+              for candidate in data.get("results", []):
+                  udprn = candidate.get("udprn")
+                  if not udprn:
+                      continue
+                  resolve_url = base + "/resolve?" + urllib.parse.urlencode({"udprn": str(udprn)})
+                  try:
+                      with urllib.request.urlopen(resolve_url, timeout=30) as response:
+                          resolved = json.load(response)
+                      print(json.dumps({"candidate": candidate, "resolved": resolved.get("results", [])[:1]}, indent=2))
+                  except Exception as error:
+                      print(json.dumps({"candidate": candidate, "resolve_error": str(error)}))
+          except Exception as error:
+              print(json.dumps({"official_resolver_unavailable": str(error), "note": "The resolver could be blocking GitHub-hosted requests; test from the RoutePal Android app as well."}))
           PY
 
       - name: Verify Brandreth Road sample
